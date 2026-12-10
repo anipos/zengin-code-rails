@@ -24,6 +24,16 @@ RSpec.describe "banks api" do
       expect(banks.size).to eq(ZenginCode::Bank.all.size)
     end
 
+    it "omits configured bank codes from the list" do
+      bank_codes = ZenginCode::Bank.all.keys.sort
+      excluded_bank_codes = bank_codes.first(2)
+      allow(ZenginCodeRails).to receive(:excluded_bank_codes).and_return(excluded_bank_codes)
+
+      get "/zengin_code_rails/banks.json"
+
+      expect(response.parsed_body.fetch("banks").pluck("code")).to eq(bank_codes.drop(2))
+    end
+
     it "returns all bank attributes" do
       get "/zengin_code_rails/banks.json"
       bank = response.parsed_body["banks"].sample
