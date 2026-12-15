@@ -18,7 +18,7 @@ jobs:
     - name: Check if zengin_code is updated
       id: check_updated
       run: |
-        if git diff --unified=0 HEAD^ HEAD -- Gemfile.lock | grep '^+.*zengin_code'; then
+        if git diff --unified=0 HEAD^ HEAD -- Gemfile.lock | grep -Eq '^\+    zengin_code \('; then
           echo "updated=true" >> $GITHUB_ENV
         else
           echo "updated=false" >> $GITHUB_ENV
@@ -53,6 +53,8 @@ jobs:
         gh pr create --title "Bump version to ${{ env.new_version }}" --body "This PR bumps the version to ${{ env.new_version }} due to the update of zengin_code." --head ${{ env.branch_name }} --base master
 
   tag:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
 
     steps:
@@ -61,25 +63,17 @@ jobs:
       with:
         fetch-depth: 2
 
-    - name: Get current version
-      id: get_version
+    - name: Tag the new gem version
       run: |
-        current_version=$(grep 'spec.version' zengin_code_rails.gemspec | sed -E "s/.*'([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/")
-        echo "current_version=$current_version" >> $GITHUB_ENV
+        gem_version() {
+          ruby -rrubygems -e 'puts Gem::Specification.load(ARGV.fetch(0)).version' "$1"
+        }
 
-    - name: Check if version was updated
-      id: check_version_updated
-      run: |
-        if git diff --unified=0 HEAD^ HEAD -- zengin_code_rails.gemspec | grep '^+.*spec.version.*'; then
-          echo "version_updated=true" >> $GITHUB_ENV
-        else
-          echo "version_updated=false" >> $GITHUB_ENV
+        git show HEAD^:zengin_code_rails.gemspec > "$RUNNER_TEMP/previous.gemspec"
+        previous_version=$(gem_version "$RUNNER_TEMP/previous.gemspec")
+        current_version=$(gem_version zengin_code_rails.gemspec)
+
+        if [ "$current_version" != "$previous_version" ]; then
+          git tag "v$current_version"
+          git push origin "refs/tags/v$current_version"
         fi
-
-    - name: Create tag
-      if: env.version_updated == 'true'
-      run: |
-        git config --global user.name 'github-actions'
-        git config --global user.email 'github-actions@github.com'
-        git tag "v${{ env.current_version }}"
-        git push origin "v${{ env.current_version }}"
